@@ -379,3 +379,20 @@ func FormatDuration(d time.Duration) string {
 	}
 	return fmt.Sprintf("%dh %dm", h, m)
 }
+
+// Snapshot is a user's current state, sampled for metrics export. Gauges are
+// used throughout rather than counters: the exporter samples state on a timer,
+// so a counter would reset on every restart and break rate() queries.
+type Snapshot struct {
+	WeightKg      *float64
+	WeightMA7Kg   *float64
+	CaloriesToday int
+	ProteinToday  float64
+	CarbsToday    float64
+	FatToday      float64
+	CalorieLimit  *int
+	FastActive    bool
+	FastHours     float64
+	AdherenceRate float64
+	Measurements  map[string]float64
+}
