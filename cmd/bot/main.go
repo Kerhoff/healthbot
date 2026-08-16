@@ -12,6 +12,11 @@ import (
 	"syscall"
 	"time"
 
+	// The image is distroless, so the host has no zoneinfo database. Local day
+	// boundaries are the whole point of this bot, so the tz database is
+	// embedded in the binary rather than assumed to be present.
+	_ "time/tzdata"
+
 	tele "gopkg.in/telebot.v3"
 
 	"github.com/kerhoff/healthbot/internal/config"

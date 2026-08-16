@@ -4,6 +4,36 @@ metadata:
   name: healthbot-config
   namespace: healthbot
 data:
+  # Comma-separated Telegram user ids. The bot refuses to start when this is
+  # empty: an unset allowlist must never mean "allow everyone".
+  ALLOWED_TELEGRAM_IDS: "123456789"
+
+  # Default timezone for new users. It defines when their day starts, so every
+  # daily total depends on it. Users can override it with /tz.
   TZ: "Europe/Amsterdam"
-  ALLOWED_TELEGRAM_ID: "123456789"
+
   HEALTHZ_PORT: "8080"
+  LOG_LEVEL: "info"
+
+  # Models are configuration, not code. A small model handles text, a full one
+  # handles photos.
+  OPENAI_TEXT_MODEL: "gpt-4o-mini"
+  OPENAI_VISION_MODEL: "gpt-4o"
+  OPENAI_TIMEOUT: "30s"
+  OPENAI_MAX_RETRIES: "3"
+  OPENAI_MAX_IMAGE_MB: "8"
+
+  # Per-user ceiling on model calls, applied on top of the allowlist.
+  RATE_LIMIT_LLM_PER_HOUR: "30"
+  RATE_LIMIT_LLM_BURST: "5"
+
+  # VictoriaMetrics import endpoint. Note this is /api/v1/import/prometheus,
+  # not the remote-write path: the exporter pushes Prometheus text exposition.
+  VM_IMPORT_URL: "http://victoria-metrics:8428"
+  VM_USER_LABEL: "asl"
+
+  # A fasting session left open longer than this is closed as abandoned and
+  # excluded from statistics.
+  FAST_ABANDON_AFTER: "48h"
+  FAST_ABANDON_CRON: "@every 15m"
+  REMINDER_CRON: "@every 1m"

@@ -7,6 +7,11 @@ metadata:
     app: healthbot
 spec:
   replicas: 1
+  # Long polling gives one bot token exactly one consumer, and the update
+  # cursor and conversation state are single-writer. A rolling update would
+  # briefly run two pods competing for updates, so replace rather than overlap.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: healthbot
@@ -15,6 +20,10 @@ spec:
       labels:
         app: healthbot
     spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: healthbot
           image: registry.nebius.local/healthbot:latest
@@ -27,24 +36,37 @@ spec:
                 name: healthbot-secrets
             - configMapRef:
                 name: healthbot-config
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           resources:
             requests:
               cpu: 50m
               memory: 64Mi
             limits:
-              cpu: 200m
-              memory: 128Mi
+              cpu: 500m
+              memory: 256Mi
+          # The probe pings the database, so a pod that cannot reach Postgres is
+          # restarted instead of sitting there answering "ok" while every write
+          # fails.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 12
           livenessProbe:
             httpGet:
               path: /healthz
               port: 8080
-            initialDelaySeconds: 10
             periodSeconds: 30
             failureThreshold: 3
           readinessProbe:
             httpGet:
               path: /healthz
               port: 8080
-            initialDelaySeconds: 5
             periodSeconds: 10
+            failureThreshold: 3
       restartPolicy: Always
