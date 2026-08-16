@@ -83,7 +83,7 @@ func (l *RateLimiter) Allow(userID int64) (bool, time.Duration) {
 
 	elapsed := now.Sub(b.last).Seconds()
 	if elapsed > 0 {
-		b.tokens = minFloat(l.burst, b.tokens+elapsed*l.rate)
+		b.tokens = min(l.burst, b.tokens+elapsed*l.rate)
 		b.last = now
 	}
 
@@ -91,15 +91,7 @@ func (l *RateLimiter) Allow(userID int64) (bool, time.Duration) {
 		b.tokens--
 		return true, 0
 	}
-	wait := time.Duration((1-b.tokens)/l.rate*float64(time.Second)) * 1
-	return false, wait
-}
-
-func minFloat(a, b float64) float64 {
-	if a < b {
-		return a
-	}
-	return b
+	return false, time.Duration((1 - b.tokens) / l.rate * float64(time.Second))
 }
 
 // Nutritionist estimates macros. The interface is declared here, in the
