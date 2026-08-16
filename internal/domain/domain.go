@@ -226,6 +226,21 @@ func (f *FoodLog) Rescale(portionG float64) (calories int, protein, carbs, fat f
 	return int(float64(f.Kcal())*k + 0.5), p * k, c * k, ft * k
 }
 
+// Estimate is one macro estimate for a portion of food, as produced by the
+// model. It lives here rather than in the llm package so that the interface
+// consuming it can be declared by the service layer without importing llm.
+type Estimate struct {
+	Title      string
+	PortionG   float64
+	Calories   int
+	ProteinG   float64
+	CarbsG     float64
+	FatG       float64
+	Confidence Confidence
+	// Raw is the verbatim model response, kept for prompt debugging.
+	Raw []byte
+}
+
 // DayTotals is the running nutrition total for one local day.
 type DayTotals struct {
 	Date     time.Time
