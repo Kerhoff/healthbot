@@ -14,20 +14,20 @@ import (
 // measurementSteps drives the tape-measure wizard. Every part is optional:
 // skipping one records the rest rather than losing the whole set.
 var measurementSteps = []struct {
-	state  State
+	state  chatState
 	key    string
 	prompt string
-	next   State
+	next   chatState
 }{
-	{StateMeasureChest, "chest", "Waist in cm:", StateMeasureWaist},
-	{StateMeasureWaist, "waist", "Hips in cm:", StateMeasureHips},
-	{StateMeasureHips, "hips", "Bicep in cm:", StateMeasureBicep},
-	{StateMeasureBicep, "bicep", "Thigh in cm:", StateMeasureThigh},
-	{StateMeasureThigh, "thigh", "", StateIdle},
+	{stateMeasureChest, "chest", "Waist in cm:", stateMeasureWaist},
+	{stateMeasureWaist, "waist", "Hips in cm:", stateMeasureHips},
+	{stateMeasureHips, "hips", "Bicep in cm:", stateMeasureBicep},
+	{stateMeasureBicep, "bicep", "Thigh in cm:", stateMeasureThigh},
+	{stateMeasureThigh, "thigh", "", stateIdle},
 }
 
 func (h *Handler) bodyStart(c tele.Context) error {
-	h.Sessions.Set(c.Sender().ID, StateMeasureChest, nil)
+	h.Sessions.Set(c.Sender().ID, stateMeasureChest, nil)
 	return c.Send("Chest in cm (or “"+labelSkip+"”):", skipCancelMenu())
 }
 
@@ -49,7 +49,7 @@ func (h *Handler) bodyStep(c tele.Context, sess Session) error {
 			data[step.key] = strconv.FormatFloat(v, 'f', -1, 64)
 		}
 
-		if step.next != StateIdle {
+		if step.next != stateIdle {
 			h.Sessions.Set(userID, step.next, data)
 			return c.Send(step.prompt+" (or “"+labelSkip+"”)", skipCancelMenu())
 		}

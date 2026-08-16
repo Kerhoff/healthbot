@@ -181,19 +181,19 @@ func (h *Handler) menuBody(c tele.Context) error {
 func (h *Handler) onText(c tele.Context) error {
 	sess := h.Sessions.Get(c.Sender().ID)
 	switch sess.State {
-	case StateWeightInput:
+	case stateWeightInput:
 		return h.weightInput(c, sess)
-	case StateFoodText:
+	case stateFoodText:
 		return h.foodDescribe(c)
-	case StateFoodPortionEdit:
+	case stateFoodPortionEdit:
 		return h.foodPortionInput(c, sess)
-	case StateFoodTitle, StateFoodPortion, StateFoodCalories, StateFoodProtein,
-		StateFoodCarbs, StateFoodFat:
+	case stateFoodTitle, stateFoodPortion, stateFoodCalories, stateFoodProtein,
+		stateFoodCarbs, stateFoodFat:
 		return h.foodManualStep(c, sess)
-	case StateMeasureChest, StateMeasureWaist, StateMeasureHips,
-		StateMeasureBicep, StateMeasureThigh:
+	case stateMeasureChest, stateMeasureWaist, stateMeasureHips,
+		stateMeasureBicep, stateMeasureThigh:
 		return h.bodyStep(c, sess)
-	case StateMedName, StateMedDosage, StateMedUnit, StateMedFrequency, StateMedTimes:
+	case stateMedName, stateMedDosage, stateMedUnit, stateMedFrequency, stateMedTimes:
 		return h.medAddStep(c, sess)
 	}
 

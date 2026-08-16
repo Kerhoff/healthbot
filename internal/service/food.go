@@ -67,7 +67,7 @@ func (s *FoodService) EstimateFromText(ctx context.Context, u *domain.User, desc
 
 	est, err := s.llm.EstimateFromText(ctx, description)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrEstimationUnavailable, err)
+		return nil, fmt.Errorf("%w: %w", ErrEstimationUnavailable, err)
 	}
 	return s.storeEstimate(ctx, u, est, domain.SourceLLMText, nil)
 }
@@ -86,7 +86,7 @@ func (s *FoodService) EstimateFromPhoto(ctx context.Context, u *domain.User, jpe
 
 	est, err := s.llm.EstimateFromImage(ctx, jpeg, caption)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrEstimationUnavailable, err)
+		return nil, fmt.Errorf("%w: %w", ErrEstimationUnavailable, err)
 	}
 	var photoID *string
 	if fileID != "" {

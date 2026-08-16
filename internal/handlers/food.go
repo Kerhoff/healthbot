@@ -17,7 +17,7 @@ func (h *Handler) foodPrompt(c tele.Context) error {
 	if !h.Food.EstimationAvailable() {
 		return c.Send("Estimation is offline. Use “"+labelFoodManual+"” to enter the numbers yourself.", foodMenu())
 	}
-	h.Sessions.Set(c.Sender().ID, StateFoodText, nil)
+	h.Sessions.Set(c.Sender().ID, stateFoodText, nil)
 	return c.Send("Describe what you ate, for example “oatmeal 60 g with a banana”:", cancelMenu())
 }
 
@@ -155,7 +155,7 @@ func (h *Handler) foodPortionPrompt(c tele.Context) error {
 	if err != nil {
 		return c.Send("That entry is gone.")
 	}
-	h.Sessions.Set(c.Sender().ID, StateFoodPortionEdit, map[string]string{
+	h.Sessions.Set(c.Sender().ID, stateFoodPortionEdit, map[string]string{
 		"food_id": strconv.FormatInt(id, 10),
 	})
 	return c.Send("Enter the portion in grams:", cancelMenu())
@@ -275,7 +275,7 @@ func (h *Handler) foodToday(c tele.Context) error {
 // --- manual entry wizard ---
 
 func (h *Handler) foodManualStart(c tele.Context) error {
-	h.Sessions.Set(c.Sender().ID, StateFoodTitle, nil)
+	h.Sessions.Set(c.Sender().ID, stateFoodTitle, nil)
 	return c.Send("What did you eat?", cancelMenu())
 }
 
@@ -287,45 +287,45 @@ func (h *Handler) foodManualStep(c tele.Context, sess Session) error {
 	input := strings.TrimSpace(c.Text())
 
 	switch sess.State {
-	case StateFoodTitle:
+	case stateFoodTitle:
 		if input == "" {
 			return c.Send("⚠️ Give it a name:", cancelMenu())
 		}
 		data["title"] = input
-		h.Sessions.Set(userID, StateFoodPortion, data)
+		h.Sessions.Set(userID, stateFoodPortion, data)
 		return c.Send("Portion in grams:", cancelMenu())
 
-	case StateFoodPortion:
+	case stateFoodPortion:
 		if _, ok := parseNumber(input); !ok {
 			return c.Send("⚠️ Enter the portion in grams, for example 250:", cancelMenu())
 		}
 		data["portion"] = input
-		h.Sessions.Set(userID, StateFoodCalories, data)
+		h.Sessions.Set(userID, stateFoodCalories, data)
 		return c.Send("Calories (kcal):", cancelMenu())
 
-	case StateFoodCalories:
+	case stateFoodCalories:
 		if _, ok := parseNumber(input); !ok {
 			return c.Send("⚠️ Enter the calories, for example 480:", cancelMenu())
 		}
 		data["calories"] = input
-		h.Sessions.Set(userID, StateFoodProtein, data)
+		h.Sessions.Set(userID, stateFoodProtein, data)
 		return c.Send("Protein in grams (or “"+labelSkip+"”):", skipCancelMenu())
 
-	case StateFoodProtein:
+	case stateFoodProtein:
 		if !storeOptionalMacro(data, "protein", input) {
 			return c.Send("⚠️ Enter the protein in grams, or skip:", skipCancelMenu())
 		}
-		h.Sessions.Set(userID, StateFoodCarbs, data)
+		h.Sessions.Set(userID, stateFoodCarbs, data)
 		return c.Send("Carbs in grams (or “"+labelSkip+"”):", skipCancelMenu())
 
-	case StateFoodCarbs:
+	case stateFoodCarbs:
 		if !storeOptionalMacro(data, "carbs", input) {
 			return c.Send("⚠️ Enter the carbs in grams, or skip:", skipCancelMenu())
 		}
-		h.Sessions.Set(userID, StateFoodFat, data)
+		h.Sessions.Set(userID, stateFoodFat, data)
 		return c.Send("Fat in grams (or “"+labelSkip+"”):", skipCancelMenu())
 
-	case StateFoodFat:
+	case stateFoodFat:
 		if !storeOptionalMacro(data, "fat", input) {
 			return c.Send("⚠️ Enter the fat in grams, or skip:", skipCancelMenu())
 		}

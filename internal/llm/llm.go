@@ -166,7 +166,7 @@ func (c *Client) complete(ctx context.Context, model string, msgs []openai.ChatC
 		if attempt > 0 {
 			backoff := time.Duration(math.Pow(2, float64(attempt-1))) * time.Second
 			if err := c.sleep(ctx, backoff); err != nil {
-				return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
+				return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 			}
 		}
 
@@ -199,7 +199,7 @@ func (c *Client) complete(ctx context.Context, model string, msgs []openai.ChatC
 	}
 
 	c.log.Error("llm estimation failed", "model", model, "error", lastErr)
-	return nil, fmt.Errorf("%w: %v", ErrUnavailable, lastErr)
+	return nil, fmt.Errorf("%w: %w", ErrUnavailable, lastErr)
 }
 
 func parse(content string) (*domain.Estimate, error) {

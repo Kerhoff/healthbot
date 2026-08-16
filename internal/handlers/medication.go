@@ -142,7 +142,7 @@ func (h *Handler) medAddStart(c tele.Context) error {
 			return err
 		}
 	}
-	h.Sessions.Set(c.Sender().ID, StateMedName, nil)
+	h.Sessions.Set(c.Sender().ID, stateMedName, nil)
 	return c.Send("Name of the medication:", cancelMenu())
 }
 
@@ -152,40 +152,40 @@ func (h *Handler) medAddStep(c tele.Context, sess Session) error {
 	input := strings.TrimSpace(c.Text())
 
 	switch sess.State {
-	case StateMedName:
+	case stateMedName:
 		if input == "" {
 			return c.Send("⚠️ Give the medication a name:", cancelMenu())
 		}
 		data["name"] = input
-		h.Sessions.Set(userID, StateMedDosage, data)
+		h.Sessions.Set(userID, stateMedDosage, data)
 		return c.Send("Dosage as a number, for example 500:", cancelMenu())
 
-	case StateMedDosage:
+	case stateMedDosage:
 		v, ok := parseNumber(input)
 		if !ok || v <= 0 {
 			return c.Send("⚠️ Enter the dosage as a positive number:", cancelMenu())
 		}
 		data["dosage"] = input
-		h.Sessions.Set(userID, StateMedUnit, data)
+		h.Sessions.Set(userID, stateMedUnit, data)
 		return c.Send("Unit:", unitMenu())
 
-	case StateMedUnit:
+	case stateMedUnit:
 		if input != "mg" && input != "ml" && input != "units" {
 			return c.Send("⚠️ Pick mg, ml or units:", unitMenu())
 		}
 		data["unit"] = input
-		h.Sessions.Set(userID, StateMedFrequency, data)
+		h.Sessions.Set(userID, stateMedFrequency, data)
 		return c.Send("How often?", frequencyMenu())
 
-	case StateMedFrequency:
+	case stateMedFrequency:
 		if input != "daily" && input != "weekly" {
 			return c.Send("⚠️ Pick daily or weekly:", frequencyMenu())
 		}
 		data["frequency"] = input
-		h.Sessions.Set(userID, StateMedTimes, data)
+		h.Sessions.Set(userID, stateMedTimes, data)
 		return c.Send("At what times? Comma-separated, for example 08:00,20:00", cancelMenu())
 
-	case StateMedTimes:
+	case stateMedTimes:
 		if _, err := service.ParseTimes(input); err != nil {
 			return c.Send("⚠️ " + trimErr(err))
 		}

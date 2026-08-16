@@ -13,7 +13,7 @@ import (
 )
 
 func (h *Handler) weightPrompt(c tele.Context) error {
-	h.Sessions.Set(c.Sender().ID, StateWeightInput, nil)
+	h.Sessions.Set(c.Sender().ID, stateWeightInput, nil)
 	return c.Send("Enter your weight in kg, for example 75.4:", cancelMenu())
 }
 

@@ -12,6 +12,7 @@ import (
 // constraint in migration 003; adding a value here means adding it there too.
 type FastStatus string
 
+// The fasting lifecycle values recognised by the schema.
 const (
 	FastActive    FastStatus = "active"
 	FastCompleted FastStatus = "completed"
@@ -25,6 +26,7 @@ const (
 // can be high, and a manual entry has no confidence at all.
 type FoodSource string
 
+// The recognised origins of a food entry's numbers.
 const (
 	SourceLLMText   FoodSource = "llm_text"
 	SourceLLMVision FoodSource = "llm_vision"
@@ -34,12 +36,14 @@ const (
 // Confidence is how much the model trusts its own estimate.
 type Confidence string
 
+// The confidence levels the model may report.
 const (
 	ConfidenceLow    Confidence = "low"
 	ConfidenceMedium Confidence = "medium"
 	ConfidenceHigh   Confidence = "high"
 )
 
+// Valid reports whether the confidence is one the schema accepts.
 func (c Confidence) Valid() bool {
 	switch c {
 	case ConfidenceLow, ConfidenceMedium, ConfidenceHigh:
@@ -64,6 +68,7 @@ func (c Confidence) Emoji() string {
 // MealType is the slot a food entry belongs to.
 type MealType string
 
+// The meal slots an entry can belong to.
 const (
 	Breakfast MealType = "breakfast"
 	Lunch     MealType = "lunch"
@@ -71,6 +76,7 @@ const (
 	Snack     MealType = "snack"
 )
 
+// Valid reports whether the meal type is one the schema accepts.
 func (m MealType) Valid() bool {
 	switch m {
 	case Breakfast, Lunch, Dinner, Snack:
@@ -83,6 +89,9 @@ func (m MealType) Valid() bool {
 // on every entry.
 func MealTypeForHour(hour int) MealType {
 	switch {
+	// Before dawn is a late-night snack, not breakfast.
+	case hour < 5:
+		return Snack
 	case hour < 11:
 		return Breakfast
 	case hour < 16:

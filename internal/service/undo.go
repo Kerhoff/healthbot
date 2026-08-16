@@ -12,6 +12,7 @@ import (
 // UndoKind identifies what an undo removed.
 type UndoKind string
 
+// The kinds of entry an undo can remove.
 const (
 	UndoWeight UndoKind = "weight"
 	UndoFood   UndoKind = "food"

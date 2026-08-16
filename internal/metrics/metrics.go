@@ -22,11 +22,10 @@ import (
 
 // Client pushes samples to VictoriaMetrics.
 type Client struct {
-	url    string
-	user   string
-	http   *http.Client
-	log    *slog.Logger
-	labels map[string]string
+	url  string
+	user string
+	http *http.Client
+	log  *slog.Logger
 }
 
 // Sample is one metric value with its labels.

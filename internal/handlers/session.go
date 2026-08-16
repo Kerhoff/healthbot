@@ -6,39 +6,39 @@ import (
 	"time"
 )
 
-// State is the step of a multi-message conversation.
-type State string
+// chatState is the step of a multi-message conversation.
+type chatState string
 
 const (
-	StateIdle State = ""
+	stateIdle chatState = ""
 
-	StateWeightInput State = "weight_input"
-	StateFoodText    State = "food_text"
+	stateWeightInput chatState = "weight_input"
+	stateFoodText    chatState = "food_text"
 
 	// Manual food entry wizard.
-	StateFoodTitle    State = "food_title"
-	StateFoodPortion  State = "food_portion"
-	StateFoodCalories State = "food_calories"
-	StateFoodProtein  State = "food_protein"
-	StateFoodCarbs    State = "food_carbs"
-	StateFoodFat      State = "food_fat"
+	stateFoodTitle    chatState = "food_title"
+	stateFoodPortion  chatState = "food_portion"
+	stateFoodCalories chatState = "food_calories"
+	stateFoodProtein  chatState = "food_protein"
+	stateFoodCarbs    chatState = "food_carbs"
+	stateFoodFat      chatState = "food_fat"
 
 	// Portion correction of a pending estimate.
-	StateFoodPortionEdit State = "food_portion_edit"
+	stateFoodPortionEdit chatState = "food_portion_edit"
 
 	// Body measurement wizard.
-	StateMeasureChest State = "measure_chest"
-	StateMeasureWaist State = "measure_waist"
-	StateMeasureHips  State = "measure_hips"
-	StateMeasureBicep State = "measure_bicep"
-	StateMeasureThigh State = "measure_thigh"
+	stateMeasureChest chatState = "measure_chest"
+	stateMeasureWaist chatState = "measure_waist"
+	stateMeasureHips  chatState = "measure_hips"
+	stateMeasureBicep chatState = "measure_bicep"
+	stateMeasureThigh chatState = "measure_thigh"
 
 	// Medication wizard.
-	StateMedName      State = "med_name"
-	StateMedDosage    State = "med_dosage"
-	StateMedUnit      State = "med_unit"
-	StateMedFrequency State = "med_frequency"
-	StateMedTimes     State = "med_times"
+	stateMedName      chatState = "med_name"
+	stateMedDosage    chatState = "med_dosage"
+	stateMedUnit      chatState = "med_unit"
+	stateMedFrequency chatState = "med_frequency"
+	stateMedTimes     chatState = "med_times"
 )
 
 // Session is one user's conversation state.
@@ -46,7 +46,7 @@ const (
 // Data is a plain string map: values are small (ids, numbers, a title) and a
 // string map is trivially copyable, which is what lets Get hand out a snapshot.
 type Session struct {
-	State   State
+	State   chatState
 	Data    map[string]string
 	Updated time.Time
 }
@@ -99,11 +99,11 @@ func (s *SessionStore) Get(userID int64) Session {
 
 	sess, ok := s.sessions[userID]
 	if !ok {
-		return Session{State: StateIdle, Data: map[string]string{}}
+		return Session{State: stateIdle, Data: map[string]string{}}
 	}
 	if s.now().Sub(sess.Updated) > s.ttl {
 		delete(s.sessions, userID)
-		return Session{State: StateIdle, Data: map[string]string{}}
+		return Session{State: stateIdle, Data: map[string]string{}}
 	}
 
 	data := make(map[string]string, len(sess.Data))
@@ -114,7 +114,7 @@ func (s *SessionStore) Get(userID int64) Session {
 }
 
 // Set advances the user to a new state, carrying data along.
-func (s *SessionStore) Set(userID int64, state State, data map[string]string) {
+func (s *SessionStore) Set(userID int64, state chatState, data map[string]string) {
 	if data == nil {
 		data = map[string]string{}
 	}
