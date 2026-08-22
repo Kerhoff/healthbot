@@ -1,0 +1,48 @@
+version: "2"
+
+run:
+  timeout: 5m
+  build-tags:
+    - integration
+
+linters:
+  enable:
+    - bodyclose
+    - copyloopvar
+    - errorlint
+    - goconst
+    - gocritic
+    - misspell
+    - nilerr
+    - noctx
+    - revive
+    - rowserrcheck
+    - sqlclosecheck
+    - unconvert
+    - unparam
+    - wastedassign
+
+  settings:
+    errcheck:
+      # Sending a Telegram message is best effort in a few places where the
+      # failure is already logged; everything else must be handled.
+      check-type-assertions: true
+    goconst:
+      min-occurrences: 4
+    revive:
+      rules:
+        - name: exported
+          disabled: false
+
+  exclusions:
+    rules:
+      # Test fakes deliberately mirror interfaces without using every argument.
+      - path: _test\.go
+        linters:
+          - unparam
+          - goconst
+          - revive
+
+formatters:
+  enable:
+    - gofmt

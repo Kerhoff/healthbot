@@ -1,139 +1,237 @@
+// Command bot runs the HealthBot Telegram bot.
 package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
-	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
-	openai "github.com/sashabaranov/go-openai"
+	// The image is distroless, so the host has no zoneinfo database. Local day
+	// boundaries are the whole point of this bot, so the tz database is
+	// embedded in the binary rather than assumed to be present.
+	_ "time/tzdata"
 
-	"github.com/kerhoff/healthbot/internal/bot"
+	tele "gopkg.in/telebot.v3"
+
 	"github.com/kerhoff/healthbot/internal/config"
-	"github.com/kerhoff/healthbot/internal/db"
-	"github.com/kerhoff/healthbot/internal/modules/fasting"
-	"github.com/kerhoff/healthbot/internal/modules/medication"
-	"github.com/kerhoff/healthbot/internal/modules/metrics"
-	"github.com/kerhoff/healthbot/internal/modules/nutrition"
-	"github.com/kerhoff/healthbot/internal/modules/stats"
-	"github.com/kerhoff/healthbot/internal/vm"
+	"github.com/kerhoff/healthbot/internal/handlers"
+	"github.com/kerhoff/healthbot/internal/llm"
+	"github.com/kerhoff/healthbot/internal/metrics"
+	"github.com/kerhoff/healthbot/internal/scheduler"
+	"github.com/kerhoff/healthbot/internal/service"
+	"github.com/kerhoff/healthbot/internal/storage"
+)
+
+const (
+	// updateTimeout bounds the work one update may do, including model calls.
+	updateTimeout = 90 * time.Second
+	// sessionTTL is how long an unfinished wizard survives.
+	sessionTTL = 15 * time.Minute
+	// pendingFoodTTL is how long an unconfirmed estimate survives.
+	pendingFoodTTL = 24 * time.Hour
+	// reminderWindow is how far back a due dose is still announced, so a
+	// restart cannot replay a whole day of reminders at once.
+	reminderWindow = 15 * time.Minute
+	// maxPhotoBytes caps what is read from a photo upload.
+	maxPhotoBytes = 12 << 20
 )
 
 func main() {
+	if err := run(); err != nil {
+		slog.Error("fatal", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
 	cfg, err := config.Load()
 	if err != nil {
-		log.Fatalf("config: %v", err)
+		return fmt.Errorf("config: %w", err)
 	}
 
-	// Run DB migrations
-	if err := db.RunMigrations(cfg.DBDSN); err != nil {
-		log.Fatalf("migrations: %v", err)
+	log := newLogger(cfg.LogLevel)
+	slog.SetDefault(log)
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	if err := storage.Migrate(cfg.DBDSN); err != nil {
+		return fmt.Errorf("migrations: %w", err)
 	}
-	log.Println("migrations OK")
+	log.Info("migrations applied")
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	// DB pool
-	pool, err := db.Connect(ctx, cfg.DBDSN)
+	pool, err := storage.Connect(ctx, cfg.DBDSN)
 	if err != nil {
-		log.Fatalf("db connect: %v", err)
+		return fmt.Errorf("database: %w", err)
 	}
 	defer pool.Close()
-	log.Println("db connected")
+	log.Info("database connected")
 
-	// Telegram bot
-	tgBot, err := tgbotapi.NewBotAPI(cfg.BotToken)
+	// Repositories.
+	users := storage.NewUserRepo(pool)
+	botState := storage.NewBotStateRepo(pool)
+	weightRepo := storage.NewWeightRepo(pool)
+	fastingRepo := storage.NewFastingRepo(pool)
+	foodRepo := storage.NewFoodRepo(pool)
+	medRepo := storage.NewMedicationRepo(pool)
+	measureRepo := storage.NewMeasurementRepo(pool)
+
+	// Services.
+	clock := service.SystemClock
+	limiter := service.NewRateLimiter(cfg.RateLimit.LLMPerHour, cfg.RateLimit.LLMBurst, clock)
+
+	var nutritionist service.Nutritionist
+	if client := llm.New(cfg.LLM, log); client != nil {
+		nutritionist = client
+		log.Info("nutrition estimation enabled",
+			"text_model", cfg.LLM.TextModel, "vision_model", cfg.LLM.VisionModel)
+	} else {
+		log.Warn("no OpenAI key configured; only manual food entry will be available")
+	}
+
+	weightSvc := service.NewWeightService(weightRepo, clock)
+	fastingSvc := service.NewFastingService(fastingRepo, clock)
+	foodSvc := service.NewFoodService(foodRepo, nutritionist, limiter, clock)
+	medSvc := service.NewMedicationService(medRepo, clock)
+	measureSvc := service.NewMeasurementService(measureRepo, clock)
+	statsSvc := service.NewStatsService(weightSvc, fastingSvc, foodSvc, medSvc, measureSvc)
+	undoSvc := service.NewUndoService(weightSvc, foodSvc, fastingSvc)
+	snapshotSvc := service.NewSnapshotService(users, weightSvc, fastingSvc, foodSvc, medSvc, measureSvc)
+
+	// Telegram.
+	dedup, err := handlers.NewDeduplicator(ctx, botState, log)
 	if err != nil {
-		log.Fatalf("telegram bot: %v", err)
-	}
-	log.Printf("authorized as @%s", tgBot.Self.UserName)
-
-	// VictoriaMetrics client
-	vmClient := vm.NewClient(cfg.VMRemoteWriteURL, "asl")
-
-	// OpenAI client (optional)
-	var aiClient *openai.Client
-	if cfg.OpenAIAPIKey != "" {
-		aiClient = openai.NewClient(cfg.OpenAIAPIKey)
+		return fmt.Errorf("load update cursor: %w", err)
 	}
 
-	// FSM
-	fsm := bot.NewFSM(10 * time.Minute)
-
-	// Module services
-	fastingSvc := fasting.NewService(pool, vmClient)
-	metricsSvc := metrics.NewService(pool, vmClient)
-	medSvc := medication.NewService(pool, vmClient)
-	nutSvc := nutrition.NewService(pool, vmClient, aiClient, tgBot)
-	statsSvc := stats.NewService(pool)
-
-	// Module handlers
-	fastingH := fasting.NewHandler(fastingSvc, tgBot)
-	metricsH := metrics.NewHandler(metricsSvc, tgBot, fsm)
-	medH := medication.NewHandler(medSvc, tgBot, fsm)
-	nutritionH := nutrition.NewHandler(nutSvc, tgBot, fsm)
-	statsH := stats.NewHandler(statsSvc, tgBot)
-
-	// Middleware
-	mw := bot.NewMiddleware(cfg.AllowedTelegramID)
-
-	// Router
-	router := bot.NewRouter(tgBot, mw, fsm, fastingH, metricsH, nutritionH, medH, statsH)
-
-	// Medication scheduler
-	tz, err := time.LoadLocation(cfg.TZ)
+	bot, err := tele.NewBot(tele.Settings{
+		Token: cfg.BotToken,
+		// Resuming from the stored offset is what stops Telegram from
+		// re-delivering everything that was in flight when the process died.
+		Poller: &tele.LongPoller{
+			Timeout:      10 * time.Second,
+			LastUpdateID: int(dedup.LastUpdateID()),
+		},
+		OnError: func(err error, c tele.Context) {
+			var updateID int
+			if c != nil {
+				updateID = c.Update().ID
+			}
+			log.Error("handler returned an error", "update_id", updateID, "error", err)
+		},
+	})
 	if err != nil {
-		log.Printf("timezone %q not found, using UTC: %v", cfg.TZ, err)
-		tz = time.UTC
+		return fmt.Errorf("telegram: %w", err)
+	}
+	log.Info("authorised with Telegram", "username", bot.Me.Username)
+
+	sessions := handlers.NewSessionStore(sessionTTL, time.Now)
+	done := make(chan struct{})
+	defer close(done)
+	go sessions.GC(done, time.Minute)
+
+	h := handlers.New(handlers.Deps{
+		Bot:           bot,
+		Log:           log,
+		Sessions:      sessions,
+		Weight:        weightSvc,
+		Fasting:       fastingSvc,
+		Food:          foodSvc,
+		Medication:    medSvc,
+		Measurements:  measureSvc,
+		Stats:         statsSvc,
+		Undo:          undoSvc,
+		Settings:      users,
+		MaxPhotoBytes: maxPhotoBytes,
+	})
+	h.Register(ctx, cfg.AllowedTelegramIDs, dedup, cfg.DefaultTZ, users, updateTimeout)
+
+	// Metrics export is optional; a typed nil would still satisfy the
+	// scheduler's interface, so the variable stays nil when it is disabled.
+	var exporter scheduler.Exporter
+	if e := metrics.NewExporter(metrics.New(cfg.Metrics, log), snapshotSvc, log); e != nil {
+		exporter = e
+		log.Info("metrics export enabled", "url", cfg.Metrics.ImportURL)
 	}
 
-	if cfg.AllowedTelegramID != 0 {
-		sched := medication.NewScheduler(medSvc, tgBot, cfg.AllowedTelegramID, cfg.AllowedTelegramID, tz)
-		go sched.Run(ctx)
-		log.Println("medication scheduler started")
-	}
+	sched := scheduler.New(scheduler.Config{
+		AbandonFastAfter: cfg.Scheduler.AbandonFastAfter,
+		AbandonFastCron:  cfg.Scheduler.AbandonFastCron,
+		ReminderCron:     cfg.Scheduler.ReminderCron,
+		ExportCron:       "@every 5m",
+		ReminderWindow:   reminderWindow,
+		PendingFoodTTL:   pendingFoodTTL,
+	}, users, fastingSvc, medSvc, foodSvc, h, exporter, log)
 
-	// Health check endpoint
-	go func() {
-		http.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("ok"))
-		})
-		addr := fmt.Sprintf(":%d", cfg.HealthzPort)
-		log.Printf("healthz listening on %s", addr)
-		if err := http.ListenAndServe(addr, nil); err != nil {
-			log.Printf("healthz: %v", err)
-		}
+	if err := sched.Start(ctx); err != nil {
+		return fmt.Errorf("scheduler: %w", err)
+	}
+	defer sched.Stop()
+
+	healthSrv := startHealthServer(cfg.HealthzPort, pool, log)
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = healthSrv.Shutdown(shutdownCtx)
 	}()
 
-	// Telegram long polling
-	u := tgbotapi.NewUpdate(0)
-	u.Timeout = 60
-	updates := tgBot.GetUpdatesChan(u)
+	go func() {
+		<-ctx.Done()
+		log.Info("shutting down")
+		bot.Stop()
+	}()
 
-	log.Println("bot started, polling for updates...")
+	log.Info("bot started")
+	bot.Start() // blocks until Stop
+	return nil
+}
 
-	// Graceful shutdown
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+func newLogger(level string) *slog.Logger {
+	var lvl slog.Level
+	if err := lvl.UnmarshalText([]byte(level)); err != nil {
+		lvl = slog.LevelInfo
+	}
+	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl}))
+}
 
-	for {
-		select {
-		case update := <-updates:
-			go router.HandleUpdate(ctx, update)
-		case <-sigCh:
-			log.Println("shutting down...")
-			cancel()
-			tgBot.StopReceivingUpdates()
-			return
-		case <-ctx.Done():
+// pinger is the part of the pool the health check needs.
+type pinger interface {
+	Ping(ctx context.Context) error
+}
+
+// startHealthServer exposes /healthz. It reports the database as well as the
+// process, so a pod that cannot reach Postgres is restarted rather than sitting
+// there answering "ok" while every write fails.
+func startHealthServer(port int, db pinger, log *slog.Logger) *http.Server {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := db.Ping(ctx); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte("database unavailable"))
 			return
 		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	})
+
+	srv := &http.Server{
+		Addr:              fmt.Sprintf(":%d", port),
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
 	}
+	go func() {
+		log.Info("health endpoint listening", "addr", srv.Addr)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("health endpoint failed", "error", err)
+		}
+	}()
+	return srv
 }

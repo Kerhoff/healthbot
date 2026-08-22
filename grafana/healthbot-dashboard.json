@@ -1,165 +1,191 @@
 {
-  "__inputs": [],
-  "__requires": [
-    {"type": "grafana", "id": "grafana", "name": "Grafana", "version": "10.0.0"},
-    {"type": "datasource", "id": "prometheus", "name": "Prometheus", "version": "1.0.0"}
-  ],
-  "annotations": {"list": []},
-  "description": "HealthBot personal health tracking dashboard",
-  "editable": true,
-  "fiscalYearStartMonth": 0,
-  "graphTooltip": 1,
-  "id": null,
-  "links": [],
-  "panels": [
-    {
-      "datasource": {"type": "prometheus", "uid": "${datasource}"},
-      "fieldConfig": {
-        "defaults": {"color": {"mode": "palette-classic"}, "unit": "short"},
-        "overrides": []
-      },
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
-      "id": 1,
-      "options": {"tooltip": {"mode": "single"}},
-      "targets": [
-        {
-          "expr": "healthbot_weight_kg{user=\"asl\"}",
-          "legendFormat": "Weight (kg)",
-          "refId": "A"
-        }
-      ],
-      "title": "Weight",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {"type": "prometheus", "uid": "${datasource}"},
-      "fieldConfig": {
-        "defaults": {"color": {"mode": "palette-classic"}, "unit": "h"},
-        "overrides": []
-      },
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
-      "id": 2,
-      "targets": [
-        {
-          "expr": "healthbot_fast_duration_hours{user=\"asl\"}",
-          "legendFormat": "Fast duration (h)",
-          "refId": "A"
-        }
-      ],
-      "title": "Fasting Duration",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {"type": "prometheus", "uid": "${datasource}"},
-      "fieldConfig": {
-        "defaults": {"color": {"mode": "palette-classic"}, "unit": "kcal"},
-        "overrides": []
-      },
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
-      "id": 3,
-      "targets": [
-        {
-          "expr": "increase(healthbot_meal_calories_total{user=\"asl\"}[1d])",
-          "legendFormat": "Calories ({{meal_type}})",
-          "refId": "A"
-        }
-      ],
-      "title": "Daily Calories",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {"type": "prometheus", "uid": "${datasource}"},
-      "fieldConfig": {
-        "defaults": {"color": {"mode": "palette-classic"}, "unit": "g"},
-        "overrides": []
-      },
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
-      "id": 4,
-      "targets": [
-        {
-          "expr": "healthbot_meal_protein_g{user=\"asl\"}",
-          "legendFormat": "Protein",
-          "refId": "A"
-        },
-        {
-          "expr": "healthbot_meal_carbs_g{user=\"asl\"}",
-          "legendFormat": "Carbs",
-          "refId": "B"
-        },
-        {
-          "expr": "healthbot_meal_fat_g{user=\"asl\"}",
-          "legendFormat": "Fat",
-          "refId": "C"
-        }
-      ],
-      "title": "Macros",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {"type": "prometheus", "uid": "${datasource}"},
-      "fieldConfig": {
-        "defaults": {"color": {"mode": "palette-classic"}, "unit": "short"},
-        "overrides": []
-      },
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
-      "id": 5,
-      "targets": [
-        {
-          "expr": "increase(healthbot_medication_event_total{user=\"asl\",status=\"taken\"}[1d])",
-          "legendFormat": "Taken",
-          "refId": "A"
-        },
-        {
-          "expr": "increase(healthbot_medication_event_total{user=\"asl\",status=\"skipped\"}[1d])",
-          "legendFormat": "Skipped",
-          "refId": "B"
-        }
-      ],
-      "title": "Medication Events",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {"type": "prometheus", "uid": "${datasource}"},
-      "fieldConfig": {
-        "defaults": {"color": {"mode": "palette-classic"}, "unit": "cm"},
-        "overrides": []
-      },
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
-      "id": 6,
-      "targets": [
-        {
-          "expr": "healthbot_body_measurement_cm{user=\"asl\"}",
-          "legendFormat": "{{part}}",
-          "refId": "A"
-        }
-      ],
-      "title": "Body Measurements",
-      "type": "timeseries"
-    }
-  ],
+  "title": "HealthBot",
+  "uid": "healthbot",
+  "schemaVersion": 39,
+  "version": 2,
   "refresh": "5m",
-  "schemaVersion": 38,
-  "tags": ["healthbot", "health", "personal"],
+  "time": { "from": "now-90d", "to": "now" },
   "templating": {
     "list": [
       {
-        "current": {},
-        "hide": 0,
-        "includeAll": false,
-        "label": "Datasource",
-        "multi": false,
         "name": "datasource",
-        "options": [],
+        "type": "datasource",
         "query": "prometheus",
+        "current": {}
+      },
+      {
+        "name": "user",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "${datasource}" },
+        "query": "label_values(healthbot_weight_kg, user)",
         "refresh": 1,
-        "type": "datasource"
+        "includeAll": false
       }
     ]
   },
-  "time": {"from": "now-30d", "to": "now"},
-  "timepicker": {},
-  "timezone": "Europe/Amsterdam",
-  "title": "HealthBot",
-  "uid": "healthbot-v1",
-  "version": 1
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Weight",
+      "description": "Latest weigh-in and its seven-day moving average, sampled every five minutes.",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": { "unit": "kg", "custom": { "lineWidth": 2, "fillOpacity": 5 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "healthbot_weight_kg{user=\"$user\"}",
+          "legendFormat": "weight"
+        },
+        {
+          "refId": "B",
+          "expr": "healthbot_weight_ma7_kg{user=\"$user\"}",
+          "legendFormat": "7-day average"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Calories today",
+      "description": "Running total for the user's current local day, against their budget. The series resets at their local midnight, not at UTC midnight.",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 9 },
+      "fieldConfig": {
+        "defaults": { "unit": "kcal", "custom": { "lineWidth": 2, "fillOpacity": 10 } },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "budget" },
+            "properties": [
+              { "id": "custom.lineStyle", "value": { "dash": [10, 10], "fill": "dash" } },
+              { "id": "custom.fillOpacity", "value": 0 }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "healthbot_calories_today{user=\"$user\"}",
+          "legendFormat": "consumed"
+        },
+        {
+          "refId": "B",
+          "expr": "healthbot_calorie_limit{user=\"$user\"}",
+          "legendFormat": "budget"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Macros today",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 9 },
+      "fieldConfig": {
+        "defaults": { "unit": "g", "custom": { "lineWidth": 2, "fillOpacity": 10, "stacking": { "mode": "normal" } } },
+        "overrides": []
+      },
+      "targets": [
+        { "refId": "A", "expr": "healthbot_protein_today_g{user=\"$user\"}", "legendFormat": "protein" },
+        { "refId": "B", "expr": "healthbot_carbs_today_g{user=\"$user\"}", "legendFormat": "carbs" },
+        { "refId": "C", "expr": "healthbot_fat_today_g{user=\"$user\"}", "legendFormat": "fat" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Fasting",
+      "description": "Elapsed hours of the open session. Abandoned sessions are closed by the scheduler and excluded from statistics.",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 18 },
+      "fieldConfig": {
+        "defaults": { "unit": "h", "custom": { "lineWidth": 2, "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "healthbot_fast_duration_hours{user=\"$user\"}",
+          "legendFormat": "elapsed"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Medication adherence (30 days)",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 9, "w": 6, "x": 12, "y": 18 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "orange", "value": 70 },
+              { "color": "green", "value": 90 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "healthbot_medication_adherence_percent{user=\"$user\"}",
+          "legendFormat": "adherence"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Currently fasting",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 9, "w": 6, "x": 18, "y": 18 },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": { "text": "no", "color": "text" },
+                "1": { "text": "yes", "color": "green" }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        { "refId": "A", "expr": "healthbot_fast_active{user=\"$user\"}", "legendFormat": "fasting" }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Body measurements",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 27 },
+      "fieldConfig": {
+        "defaults": { "unit": "lengthcm", "custom": { "lineWidth": 2, "fillOpacity": 0 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "healthbot_body_measurement_cm{user=\"$user\"}",
+          "legendFormat": "{{part}}"
+        }
+      ]
+    }
+  ]
 }
